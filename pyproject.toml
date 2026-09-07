@@ -90,7 +90,7 @@ all = [
 ]
 mcp = [
     "mcp[cli]>=1.24.0,<2",
-    "fastmcp>=2.14.0",
+    "fastmcp>=3,<4",
     "dulwich",
 ]
 env = [

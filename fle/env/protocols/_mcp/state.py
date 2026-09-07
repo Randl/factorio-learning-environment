@@ -1,4 +1,4 @@
-import json
+import os
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Any
@@ -10,6 +10,7 @@ from fle.env.gym_env.registry import list_available_environments
 from fle.env.protocols._mcp.models import FactorioServer, Recipe, ResourcePatch
 from fle.env.protocols._mcp.repository import FactorioMCPRepository
 import gymnasium as gym
+from slpp import slpp as lua
 
 
 class FactorioMCPState:
@@ -37,51 +38,21 @@ class FactorioMCPState:
             int, "FactorioMCPRepository"
         ] = {}  # instance_id -> VCS repo
 
-        try:
-            env_ids = list_available_environments()
-            # print(f"DEBUG: Available environment IDs: {env_ids}")
-            # print(f"DEBUG: Number of environments found: {len(env_ids)}")
+        # Constructing MCP state must be import-safe. Creating a Gym environment
+        # resets a live Factorio server, so defer it until a metrics request.
+        self.gym_env = None
 
-            if not env_ids:
-                raise Exception("No environments found")
+    def get_gym_env(self):
+        if self.gym_env is not None:
+            return self.gym_env
 
-            for id in env_ids:
-                if "open" in id:
-                    print(f"DEBUG: Using open environment: {id}")
-                    self.gym_env = gym.make(id, disable_env_checker=True, run_idx=0)
-                    self.gym_env.reset()
-                    return
-
-            # print(f"DEBUG: No open environment found, using first available: {env_ids[0]}")
-            self.gym_env = gym.make(env_ids[0], disable_env_checker=True, run_idx=0)
-
-            # program = await self.create_program_from_policy(
-            #     policy=policy,
-            #     agent_idx=agent_idx,
-            #     reward=reward,
-            #     response=obs_dict["raw_text"],
-            #     error_occurred=info["error_occurred"],
-            #     game_state=output_game_state
-            # )
-            #
-        except IndexError as e:
-            print(f"IndexError in __init__: {e}")
-            print(
-                f"env_ids length: {len(env_ids) if 'env_ids' in locals() else 'Not available'}"
-            )
-            print("Falling back to steel_plate_throughput environment")
-            self.gym_env = gym.make(
-                "steel_plate_throughput", disable_env_checker=True, run_idx=0
-            )
-        except Exception as e:
-            print(f"Error in __init__: {e}")
-            print(f"Error type: {type(e)}")
-            print("Falling back to steel_plate_throughput environment")
-            self.gym_env = gym.make(
-                "steel_plate_throughput", disable_env_checker=True, run_idx=0
-            )
-
+        env_ids = list_available_environments()
+        if not env_ids:
+            raise RuntimeError("No Factorio Gym environments are registered")
+        env_id = next((env_id for env_id in env_ids if "open" in env_id), env_ids[0])
+        self.gym_env = gym.make(env_id, disable_env_checker=True, run_idx=0)
         self.gym_env.reset()
+        return self.gym_env
 
     def create_factorio_instance(self, instance_id: int) -> FactorioInstance:
         """Create a single Factorio instance"""
@@ -140,9 +111,20 @@ class FactorioMCPState:
         try:
             ips, udp_ports, tcp_ports = get_local_container_ips()
             # print("scanning for servers")
+            # A test worker or deployment can reserve one server explicitly.
+            # Scanning every server constructs/reset instances and can corrupt
+            # other concurrent sessions.
+            configured_port = os.getenv("FACTORIO_RCON_PORT")
+            instance_ids = list(range(len(ips)))
+            if configured_port:
+                requested_port = int(configured_port)
+                if requested_port not in tcp_ports:
+                    return []
+                instance_ids = [tcp_ports.index(requested_port)]
+
             # Create server objects for each detected instance
             new_servers = {}
-            for i in range(len(ips)):
+            for i in instance_ids:
                 if ctx:
                     await ctx.report_progress(i, len(ips))
 
@@ -256,58 +238,27 @@ class FactorioMCPState:
         return True
 
     def load_recipes_from_file(self) -> Dict[str, Recipe]:
-        """Load recipes from the jsonl file"""
+        """Load bundled recipes without relying on a developer-local path."""
         if self.recipes_loaded:
             return self.recipes
 
-        recipes_path = (
-            Path(__file__).parent.parent / "data" / "recipes" / "recipes.jsonl"
-        )
-
-        if not recipes_path.exists():
-            # Fall back to absolute path if relative path fails
-            recipes_path = Path(
-                "/Users/jackhopkins/PycharmProjects/PaperclipMaximiser/data/recipes/recipes.jsonl"
-            )
-
         try:
             recipes = {}
-            with open(recipes_path, "r") as f:
-                for line in f:
-                    if line.strip():
-                        try:
-                            recipe_data = json.loads(line)
-                            # Extract top-level ingredients and results
-                            ingredients = recipe_data.get("ingredients", [])
-                            # For simplicity, we'll use just the name and amount from ingredients
-                            simplified_ingredients = []
-                            for ingredient in ingredients:
-                                simplified_ingredients.append(
-                                    {
-                                        "name": ingredient.get("name", ""),
-                                        "amount": ingredient.get("amount", 1),
-                                    }
-                                )
-
-                            # Most recipes don't have a results field in the JSONL, so we'll create one
-                            results = [
-                                {"name": recipe_data.get("name", ""), "amount": 1}
-                            ]
-
-                            recipes[recipe_data["name"]] = Recipe(
-                                name=recipe_data["name"],
-                                ingredients=simplified_ingredients,
-                                results=results,
-                                energy_required=1.0,  # Default value as it's not in the JSONL
-                            )
-                        except json.JSONDecodeError:
-                            print(f"Warning: Could not parse recipe line: {line}")
-                        except KeyError as e:
-                            print(f"Warning: Missing key in recipe: {e}")
-                        except Exception as e:
-                            print(f"Warning: Error processing recipe: {e}")
+            recipes_path = (
+                Path(__file__).resolve().parents[4] / "data" / "recipes" / "recipes.lua"
+            )
+            recipe_rows = lua.decode(recipes_path.read_text())
+            for recipe_name, ingredient_variants in recipe_rows:
+                ingredients = ingredient_variants[0] if ingredient_variants else []
+                recipes[recipe_name] = Recipe(
+                    name=recipe_name,
+                    ingredients=ingredients,
+                    results=[{"name": recipe_name, "amount": 1}],
+                    energy_required=1.0,
+                )
 
             self.recipes_loaded = True
+            self.recipes = recipes
             return recipes
         except Exception as e:
             print(f"Error loading recipes from file: {e}")

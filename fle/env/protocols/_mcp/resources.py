@@ -1,6 +1,6 @@
 import asyncio
 import importlib.resources
-from typing import List, Dict
+import json
 
 from fle.commons.models import ProductionFlows
 from fle.env.entities import Position
@@ -10,8 +10,8 @@ from fle.env.protocols._mcp import mcp
 from fle.env.utils.controller_loader.system_prompt_generator import (
     SystemPromptGenerator,
 )
-from mcp.server.fastmcp import Image
-from mcp.types import ImageContent, Annotations
+from fastmcp.resources import ResourceContent
+from mcp.types import Annotations
 
 
 # ============== RESOURCES ==============
@@ -19,7 +19,7 @@ from mcp.types import ImageContent, Annotations
 
 
 @mcp.resource("fle://entities/{center_x}/{center_y}/{radius}")
-async def entities(center_x: str, center_y: str, radius: str) -> List[Dict]:
+async def entities(center_x: str, center_y: str, radius: str) -> str:
     """
     Get all entity objects on the map as a resource.
     Use this to get positions, status and other information about the existing factory.
@@ -42,13 +42,13 @@ async def entities(center_x: str, center_y: str, radius: str) -> List[Dict]:
                 "Too many entities to read. Please use the `get_entities` method in the Python API for "
                 "finer control, or reduce your search radius."
             )
-        return [e.model_dump() for e in entities]
+        return json.dumps([e.model_dump(mode="json") for e in entities])
     except Exception as e:
         raise Exception(f"Error getting entities: {str(e)}")
 
 
 @mcp.resource("fle://inventory")
-async def inventory() -> Dict:
+async def inventory() -> str:
     """Get your current inventory"""
     if not state.active_server:
         init_result = await initialize_session(None)
@@ -61,7 +61,7 @@ async def inventory() -> Dict:
 
     try:
         inventory = instance.namespaces[0].inspect_inventory()
-        return inventory  # .dict()
+        return inventory.model_dump_json()
     except Exception as e:
         raise Exception(f"Error getting inventory: {str(e)}")
 
@@ -72,7 +72,7 @@ async def inventory() -> Dict:
     description="Gets your current position",
     annotations=Annotations(audience=["assistant"], priority=1),
 )
-async def position() -> Dict[str, int]:
+async def position() -> str:
     """Get your position in the Factorio world"""
     if not state.active_server:
         init_result = await initialize_session(None)
@@ -81,7 +81,7 @@ async def position() -> Dict[str, int]:
 
     try:
         position = state.active_server.namespaces[0].player_location
-        return {"x": position.x, "y": position.y}
+        return json.dumps({"x": position.x, "y": position.y})
     except Exception as e:
         raise Exception(f"Error getting position: {str(e)}")
 
@@ -92,14 +92,14 @@ async def position() -> Dict[str, int]:
     description="Gets the names of all entity prototypes in the game",
     annotations=Annotations(audience=["assistant"], priority=1),
 )
-async def prototypes() -> List[str]:
+async def prototypes() -> str:
     """Get the names of all entities available in the game (Prototype objects)"""
     # Initialize recipes if empty
     if not state.recipes:
         state.recipes = state.load_recipes_from_file()
 
     # Return list of recipe names
-    return [recipe.name for name, recipe in state.recipes.items()]
+    return json.dumps([recipe.name for recipe in state.recipes.values()])
 
 
 @mcp.resource("fle://recipe/{prototype}")
@@ -113,8 +113,6 @@ async def recipe(prototype: str) -> str:
         return f"Recipe '{prototype}' not found."
 
     recipe = state.recipes[prototype]
-    import json
-
     recipe_data = {
         "name": recipe.name,
         "ingredients": recipe.ingredients,
@@ -134,17 +132,19 @@ async def schema() -> str:
 
 
 @mcp.resource("fle://api/manual", mime_type="application/json")
-async def manuals() -> dict:  # List[str]:
+async def manuals() -> str:
     """Get API documentation for a specific method"""
     execution_path = importlib.resources.files("fle") / "env"
     agent_tools_path = execution_path / "tools" / "agent"
 
     if not agent_tools_path.exists() or not agent_tools_path.is_dir():
-        return {"error": f"Agent tools directory not found at {agent_tools_path}"}
+        return json.dumps(
+            {"error": f"Agent tools directory not found at {agent_tools_path}"}
+        )
 
     available_tools = [d.name for d in agent_tools_path.iterdir() if d.is_dir()]
 
-    return {"tools": available_tools}
+    return json.dumps({"tools": available_tools})
 
 
 @mcp.resource("fle://api/manual/{method}")
@@ -189,40 +189,41 @@ async def status() -> str:
 
 
 @mcp.resource("fle://metrics")
-async def metrics() -> dict:
+async def metrics() -> str:
     """Production throughput statistics in the world"""
     if not state.active_server:
         await initialize_session(None)
 
     try:
-        res1: Observation = state.gym_env.get_observation()
+        gym_env = state.get_gym_env()
+        res1: Observation = gym_env.get_observation()
         flows1: ProductionFlows = res1.flows
         await asyncio.sleep(1)
 
-        res2: Observation = state.gym_env.get_observation()
+        res2: Observation = gym_env.get_observation()
         flows2: ProductionFlows = res2.flows
 
         new_flows = ProductionFlows.get_new_flows(flows1, flows2)
 
-        return new_flows.__dict__
+        return json.dumps(new_flows.__dict__)
     except Exception as e:
-        return {
-            "error": str(e),
-        }
+        return json.dumps({"error": str(e)})
 
 
 @mcp.resource("fle://warnings")
-async def warnings() -> list:
+async def warnings() -> str:
     if not state.active_server:
         await initialize_session(None)
 
     warnings = state.active_server.get_warnings()
 
-    return warnings
+    return json.dumps(warnings, default=str)
 
 
-@mcp.resource("fle://render/{center_x}/{center_y}/{radius}")
-async def render_at(center_x: str, center_y: str, radius: int = 32) -> ImageContent:
+@mcp.resource("fle://render/{center_x}/{center_y}/{radius}", mime_type="image/png")
+async def render_at(
+    center_x: str, center_y: str, radius: int = 32
+) -> list[ResourceContent]:
     """
     Get a rendered image of the current factory state as a base64-encoded PNG.
 
@@ -259,9 +260,7 @@ async def render_at(center_x: str, center_y: str, radius: int = 32) -> ImageCont
         # buffer = io.BytesIO()
         # img.save(buffer, format='PNG')
         # img_data = base64.b64encode(buffer.getvalue()).decode('utf-8')
-        content = Image(data=img._repr_png_(), format="png").to_image_content()
-        # return f"data:image/png;base64,{img_data}"
-        return content
+        return [ResourceContent(content=img._repr_png_(), mime_type="image/png")]
 
     except Exception as e:
         raise Exception(f"Error rendering: {str(e)}")
