@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1,<2"]
 build-backend = "hatchling.build"
 
 [project]
@@ -28,86 +28,86 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "python-dotenv>=1.0.1",
-    "pydantic>=2.10.6",
-    "lupa>=2.4",
-    "slpp>=1.2.3",
+    "python-dotenv>=1.0.1,<2",
+    "pydantic>=2.10.6,<3",
+    "lupa>=2.4,<3",
+    "slpp>=1.2.3,<2",
     "factorio-rcon-py==1.2.1",
-    "construct>=2.10.70",
-    "pillow>=11.1.0",
-    "tomli",
-    "numpy>=2.2.3",
-    "gymnasium>=1.3.0",
+    "construct>=2.10.70,<3",
+    "pillow>=12,<13",
+    "tomli>=2,<3",
+    "numpy>=2.2.3,<3",
+    "gymnasium>=1.3.0,<2",
     "a2a-sdk==1.1",
-    "tenacity>=9.0.0",
-    "aiohttp>=3.8.0",
-    "uvicorn>=0.15.0",
-    "pytest>=8.4.1",
-    "mcp[cli]>=1.11.0",
+    "tenacity>=9.0.0,<10",
+    "aiohttp>=3.8.0,<4",
+    "uvicorn>=0.15.0,<1",
+    "pytest>=9,<10",
+    "mcp[cli]>=1.11.0,<2",
     "black>=25.1.0",
-    "memoization>=0.4.0",
-    "inspect-ai>=0.3.239",
-    "docker>=7.1.0",
-    "openai>=2.0.0",
-    "matplotlib>=3.10.7",
-    "huggingface-hub>=0.35.3",
-    "anthropic>=0.69.0",
-    "jinja2>=3.1.6",
-    "hf>=0.0.14",
-    "psycopg2-binary>=2.9.10",
-    "fastapi>=0.68.0",
+    "memoization>=0.4.0,<1",
+    "inspect-ai>=0.3.239,<1",
+    "docker>=7.1.0,<8",
+    "openai>=3,<4",
+    "matplotlib>=3.10.7,<4",
+    "huggingface-hub>=1,<2",
+    "anthropic>=1,<2",
+    "jinja2>=3.1.6,<4",
+    "hf>=1,<2",
+    "psycopg2-binary>=2.9.10,<3",
+    "fastapi>=0.68.0,<1",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.0.0",
+    "pytest>=9,<10",
     "black>=23.0.0",
-    "isort>=5.12.0",
-    "rich>=14.0.0",
-    "questionary>=2.1.0",
-    "pytest-xdist>=3.8.0",
+    "isort>=9,<10",
+    "rich>=15,<16",
+    "questionary>=2.1.0,<3",
+    "pytest-xdist>=3.8.0,<4",
 ]
 agents = [
-    "anthropic>=0.49.0",
-    "openai>=1.66.3",
+    "anthropic>=1,<2",
+    "openai>=3,<4",
 ]
 cluster = [
-    "docker>=6.0.0",
-    "boto3>=1.26.0",
-    "opencv-python",
-    "pyautogui>=0.9.54",
-    "pillow>=10.0.0",
-    "psutil>=5.9.0",
+    "docker>=7.1.0,<8",
+    "boto3>=1.26.0,<2",
+    "opencv-python>=5,<6",
+    "pyautogui>=0.9.54,<1",
+    "pillow>=12,<13",
+    "psutil>=7,<8",
 ]
 eval = [
-    "scikit-image>=0.25.2",
-    "psycopg2>=2.9.10",
+    "scikit-image>=0.25.2,<1",
+    "psycopg2>=2.9.10,<3",
 ]
 all = [
-    "docker>=6.0.0",
-    "boto3>=1.26.0",
-    "scikit-image>=0.25.2",
+    "docker>=7.1.0,<8",
+    "boto3>=1.26.0,<2",
+    "scikit-image>=0.25.2,<1",
 ]
 mcp = [
     "mcp[cli]>=1.24.0,<2",
-    "fastmcp>=2.14.0",
-    "dulwich",
+    "fastmcp>=3,<4",
+    "dulwich>=1,<2",
 ]
 env = [
-    "anyio",
-    "pygame",
-    "neptune",
-    "rich",
-    "openai",
-    "scipy",
-    "scikit-image",
-    "pyautogui",
-    "tenacity",
-    "fastapi>=0.68.0",
+    "anyio>=4,<5",
+    "pygame>=2,<3",
+    "neptune>=1,<2",
+    "rich>=15,<16",
+    "openai>=3,<4",
+    "scipy>=1,<2",
+    "scikit-image>=0.25,<1",
+    "pyautogui>=0.9,<1",
+    "tenacity>=9,<10",
+    "fastapi>=0.68.0,<1",
 ]
 inspect = [
-    "inspect-ai>=0.3.139",
-    "fastapi>=0.68.0",
+    "inspect-ai>=0.3.239,<1",
+    "fastapi>=0.68.0,<1",
 ]
 
 [project.scripts]
@@ -148,6 +148,7 @@ publish-url = "https://test.pypi.org/legacy/"
 
 [dependency-groups]
 dev = [
-    "pytest-asyncio>=1.2.0",
-    "pytest-xdist>=3.8.0",
+    "pytest-asyncio>=1.2.0,<2",
+    "pytest-xdist>=3.8.0,<4",
+    "questionary>=2.1.0,<3",
 ]
